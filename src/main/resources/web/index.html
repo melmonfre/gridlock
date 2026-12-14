@@ -1,0 +1,67 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>gridlock</title>
+<style>
+  body { font: 14px/1.4 monospace; margin: 24px; color: #222; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .sub { color: #777; margin-bottom: 18px; }
+  table { border-collapse: collapse; margin-bottom: 16px; }
+  td, th { border: 1px solid #ccc; padding: 4px 10px; text-align: left; vertical-align: top; }
+  td.num { text-align: right; }
+  form { margin: 8px 0; }
+  input, select { font: inherit; width: 90px; }
+  #log { white-space: pre; background: #f5f5f5; padding: 8px; max-height: 220px; overflow: auto; }
+  .q { color: #b05000; }
+</style>
+</head>
+<body>
+<h1>gridlock</h1>
+<div class="sub">rtgs sandbox. amounts in reais. <span id="totals"></span></div>
+
+<table id="banks"><thead><tr><th>bank</th><th>balance</th><th>queue (fifo)</th></tr></thead><tbody></tbody></table>
+
+<form id="pay">
+  pay <input name="from" placeholder="from"> -&gt; <input name="to" placeholder="to">
+  <input name="amount" placeholder="100.00">
+  <select name="priority"><option>NORMAL</option><option>URGENT</option></select>
+  <input name="id" placeholder="id (opt)">
+  <button>send</button>
+</form>
+<form id="bank">
+  new bank <input name="id" placeholder="ALFA"> opening <input name="opening" placeholder="0.00">
+  <button>open</button>
+</form>
+
+<div id="log"></div>
+
+<script>
+const log = (s) => { const el = document.getElementById('log'); el.textContent = s + '\n' + el.textContent; };
+
+async function refresh() {
+  const s = await (await fetch('/state')).json();
+  const body = document.querySelector('#banks tbody');
+  body.innerHTML = '';
+  for (const b of s.banks) {
+    const q = b.queue.map(p => `${p.id}: ${p.amount} -> ${p.to}`).join('<br>');
+    body.insertAdjacentHTML('beforeend',
+      `<tr><td>${b.id}</td><td class="num">${b.balance}</td><td class="q">${q}</td></tr>`);
+  }
+  document.getElementById('totals').textContent =
+    `issued ${s.issued} | queued ${s.queuedCount} (${s.queuedValue}) | journal ${s.entries} | total ${s.total}`;
+}
+
+async function post(url, form) {
+  const r = await fetch(url, { method: 'POST', body: new URLSearchParams(new FormData(form)) });
+  const j = await r.json();
+  log(`${url} ${JSON.stringify(j)}`);
+  refresh();
+}
+
+document.getElementById('pay').onsubmit = (e) => { e.preventDefault(); post('/payments', e.target); };
+document.getElementById('bank').onsubmit = (e) => { e.preventDefault(); post('/banks', e.target); };
+refresh();
+</script>
+</body>
+</html>
